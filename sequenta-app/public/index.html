@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sequenta Timer</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    #background-video {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+  transition: filter 2s ease;
+}
+
+#background-video.default {
+  filter: hue-rotate(0deg) saturate(1) brightness(1);
+}
+
+#background-video.warm {
+  filter: hue-rotate(25deg) saturate(1.2) brightness(1.1);
+}
+
+#background-video.cool {
+  filter: hue-rotate(-15deg) saturate(0.9) brightness(1);
+}
+
+#background-video.cave {
+  filter: hue-rotate(-10deg) saturate(0.4) brightness(0.3);
+}
+
+    .fallback-bg {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f0f23 100%);
+      z-index: -2;
+    }
+
+    #timer-container {
+      position: fixed;
+      top: 30%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 80vw;
+      height: 30vh;
+    }
+
+    #timer-canvas {
+      width: 100%;
+      height: 100%;
+    }
+
+    #controls {
+      position: fixed;
+      bottom: 140px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 20px;
+      z-index: 10;
+    }
+
+    .btn {
+      padding: 12px 32px;
+      font-size: 16px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.05);
+      color: rgba(255,255,255,0.8);
+      border-radius: 8px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.3s ease;
+    }
+
+    .btn:hover {
+      background: rgba(255,255,255,0.1);
+      border-color: rgba(255,255,255,0.4);
+    }
+
+    #presets {
+      position: fixed;
+      top: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 12px;
+      z-index: 10;
+    }
+
+    .preset {
+      padding: 8px 20px;
+      font-size: 14px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.03);
+      color: rgba(255,255,255,0.6);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .preset:hover, .preset.active {
+      background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.9);
+      border-color: rgba(255,255,255,0.3);
+    }
+
+    #loading {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: rgba(255,255,255,0.5);
+      font-size: 14px;
+      z-index: 100;
+    }
+
+    /* Material selector */
+    #material-selector {
+      position: fixed;
+      bottom: 200px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .material-btn {
+      padding: 6px 16px;
+      font-size: 12px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.03);
+      color: rgba(255,255,255,0.5);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .material-btn:hover, .material-btn.active {
+      background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.9);
+      border-color: rgba(255,255,255,0.3);
+    }
+
+    /* Walking area */
+#walking-area {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 200px;
+  z-index: 5;
+  overflow: hidden;
+  /* Subtle floor line */
+  border-top: 1px solid rgba(255,255,255,0.1);
+}
+
+#world {
+  pointer-events: none;
+}
+
+.other-player {
+  pointer-events: auto;
+}
+
+#world {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 3000px;
+  height: 100%;
+  pointer-events: none;
+}
+
+.other-player {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.platform {
+  position: absolute;
+  background: #2a2a3e;
+  border-radius: 4px;
+}
+
+.platform.ground {
+  background: #1a1a2e;
+  border-radius: 0;
+  border-top: 1px solid rgba(255,255,255,0.1);
+}
+
+.platform.secret {
+  background: transparent;
+  border: none;
+}
+
+
+/* World objects */
+.world-object {
+  position: absolute;
+  pointer-events: none;
+}
+
+.lamp-post {
+  width: 6px;
+  height: 80px;
+  background: rgba(30, 30, 40, 0.8);
+  border-radius: 3px;
+}
+
+.lamp-post::before {
+  content: '';
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 20px;
+  background: rgba(255, 200, 100, 0.3);
+  border-radius: 50%;
+  box-shadow: 0 0 30px 15px rgba(255, 180, 80, 0.2);
+}
+
+.lamp-post::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 10px;
+  background: rgba(40, 40, 50, 0.9);
+  border-radius: 3px 3px 0 0;
+}
+
+    /* Avatar */
+    .avatar {
+      position: absolute;
+      bottom: 20px;
+      width: 64px;
+      height: 64px;
+      background-image: url('spr_player_idle_right.png');
+      background-size: 320px 64px;
+      background-position: 0 0;
+      background-repeat: no-repeat;
+      image-rendering: pixelated;
+      animation: idle-cycle 0.8s steps(5) infinite;
+      z-index: 6;
+    }
+
+    .avatar.walking {
+      background-image: url('spr_player_walk_right.png');
+      background-size: 384px 64px;
+      animation: walk-cycle 0.4s steps(6) infinite;
+    }
+
+    .avatar.flipped {
+      transform: scaleX(-1);
+    }
+
+    @keyframes idle-cycle {
+      from { background-position: 0 0; }
+      to { background-position: -320px 0; }
+    }
+
+    @keyframes walk-cycle {
+      from { background-position: 0 0; }
+      to { background-position: -384px 0; }
+    }
+
+    /* Aura glow */
+    .aura {
+      position: absolute;
+      bottom: 0;
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, var(--aura-color, #00ffff) 0%, transparent 60%);
+      opacity: 0.6;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Other players */
+    .other-player {
+      position: absolute;
+    }
+
+    .other-player .avatar {
+      opacity: 0.9;
+    }
+
+    .other-player .aura {
+      opacity: 0.4;
+    }
+
+    /* Username label */
+.username-label {
+  position: absolute;
+  bottom: 90px;
+  left: 64px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: rgba(255,255,255,0.7);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.other-player:hover .username-label {
+  opacity: 1;
+}
+
+.other-player {
+  cursor: pointer;
+}
+
+    /* Instructions */
+    #instructions {
+      position: fixed;
+      bottom: 125px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(255,255,255,0.3);
+      font-size: 11px;
+      z-index: 10;
+    }
+
+    /* Auth Modal */
+    #auth-modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+
+    #auth-modal.hidden {
+      display: none;
+    }
+
+    .auth-box {
+      background: rgba(30,30,50,0.95);
+      padding: 40px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.1);
+      width: 320px;
+    }
+
+    .auth-box h2 {
+      color: rgba(255,255,255,0.9);
+      margin-bottom: 24px;
+      font-weight: 400;
+      text-align: center;
+    }
+
+    .auth-box input {
+      width: 100%;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 6px;
+      color: white;
+      font-size: 14px;
+    }
+
+    .auth-box input:focus {
+      outline: none;
+      border-color: rgba(255,255,255,0.3);
+    }
+
+    .auth-box button {
+      width: 100%;
+      padding: 12px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 6px;
+      color: white;
+      font-size: 14px;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+
+    .auth-box button:hover {
+      background: rgba(255,255,255,0.15);
+    }
+
+    .auth-toggle {
+      text-align: center;
+      margin-top: 16px;
+      color: rgba(255,255,255,0.5);
+      font-size: 12px;
+    }
+
+    .auth-toggle a {
+      color: rgba(255,255,255,0.8);
+      cursor: pointer;
+    }
+
+    .auth-error {
+      color: #ff6b6b;
+      font-size: 12px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    .auth-box .guest-btn {
+      background: transparent;
+      border: 1px dashed rgba(255,255,255,0.2);
+      margin-top: 16px;
+    }
+
+    /* User menu */
+    #user-menu {
+      position: fixed;
+      top: 40px;
+      right: 40px;
+      z-index: 10;
+      display: none;
+    }
+
+    #user-menu button {
+      padding: 8px 16px;
+      font-size: 12px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.03);
+      color: rgba(255,255,255,0.6);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    #user-menu button:hover {
+      background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.9);
+    }
+
+    #username-display {
+      color: rgba(255,255,255,0.6);
+      font-size: 12px;
+      margin-right: 12px;
+    }
+
+/* Profile window */
+#profile-window {
+  position: fixed;
+  top: 100px;
+  right: 40px;
+  width: 250px;
+  background: rgba(30,30,50,0.95);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  padding: 20px;
+  z-index: 1000;
+  display: none;
+}
+
+#profile-window.open {
+  display: block;
+}
+
+#profile-window .profile-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+
+#profile-window .profile-avatar {
+  width: 48px;
+  height: 48px;
+  background-image: url('spr_player_idle_right.png');
+  background-size: 240px 48px;
+  background-position: 0 0;
+  image-rendering: pixelated;
+}
+
+#profile-window .profile-name {
+  color: rgba(255,255,255,0.9);
+  font-size: 14px;
+}
+
+#profile-window .profile-status {
+  color: rgba(255,255,255,0.5);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+#profile-window .profile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#profile-window .profile-btn {
+  padding: 10px 16px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 6px;
+  color: rgba(255,255,255,0.8);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+}
+
+#profile-window .profile-btn:hover {
+  background: rgba(255,255,255,0.1);
+  border-color: rgba(255,255,255,0.2);
+}
+
+#profile-window .close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  background: none;
+  border: none;
+  color: rgba(255,255,255,0.5);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 0;
+}
+
+#profile-window .close-btn:hover {
+  color: rgba(255,255,255,0.9);
+}
+
+/* Self profile differences */
+#profile-window.self-profile .profile-status {
+  color: rgba(100,255,150,0.7);
+}
+
+
+  </style>
+</head>
+<body>
+  <div class="fallback-bg"></div>
+  <video id="background-video" class="default" autoplay muted loop playsinline>
+    <source src="shader-background.mp4" type="video/mp4">
+  </video>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal">
+    <div class="auth-box">
+      <h2 id="auth-title">Welcome</h2>
+      <div id="auth-error" class="auth-error" style="display: none;"></div>
+      <input type="text" id="auth-username" placeholder="Username" autocomplete="username">
+      <input type="password" id="auth-password" placeholder="Password" autocomplete="current-password">
+      <button id="auth-submit">Login</button>
+<div style="text-align: center; margin-top: 12px;">
+  <label style="display: inline-flex; align-items: center; gap: 6px; color: rgba(255,255,255,0.6); font-size: 12px; cursor: pointer;">
+    <input type="checkbox" id="remember-me" style="margin: 0; width: 14px; height: 14px;">
+    Remember me
+  </label>
+</div>
+
+      <button class="guest-btn" id="guest-btn">Continue as Guest</button>
+      <div class="auth-toggle">
+        <span id="auth-toggle-text">Don't have an account? </span>
+        <a id="auth-toggle-link">Sign up</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading">Loading...</div>
+
+  <div id="timer-container">
+    <canvas id="timer-canvas"></canvas>
+  </div>
+
+  <div id="presets">
+    <button class="preset active" data-time="25">25:00</button>
+    <button class="preset" data-time="45">45:00</button>
+    <button class="preset" data-time="60">60:00</button>
+    <button class="preset" data-time="5">5:00</button>
+  </div>
+
+  <!-- Material selector -->
+  <div id="material-selector">
+    <button class="material-btn active" data-material="glass">Glass</button>
+    <button class="material-btn" data-material="matte">Matte</button>
+    <button class="material-btn" data-material="metallic">Metallic</button>
+    <button class="material-btn" data-material="neon">Neon</button>
+  </div>
+
+  <div id="controls">
+    <button class="btn" id="start-btn">Start</button>
+    <button class="btn" id="reset-btn">Reset</button>
+  </div>
+
+  <div id="instructions">← → walk · ↑ jump</div>
+
+  <!-- User menu -->
+  <div id="user-menu">
+    <span id="username-display"></span>
+    <button id="logout-btn">Logout</button>
+  </div>
+
+<!-- Profile window -->
+<div id="profile-window">
+  <button class="close-btn" id="profile-close">×</button>
+  <div class="profile-header">
+    <div class="profile-avatar"></div>
+    <div>
+      <div class="profile-name" id="profile-name">Username</div>
+      <div class="profile-status">Studying</div>
+    </div>
+  </div>
+  <div class="profile-actions" id="other-actions">
+  <button class="profile-btn" id="btn-invite">💬 Invite to chat</button>
+  <button class="profile-btn" id="btn-wave">👋 Wave</button>
+  <button class="profile-btn" id="btn-view-profile">👤 View full profile</button>
+</div>
+<div class="profile-actions" id="self-actions" style="display: none;">
+  <button class="profile-btn" id="btn-edit-avatar">✨ Change avatar</button>
+  <button class="profile-btn" id="btn-edit-aura">🎨 Change aura color</button>
+  <button class="profile-btn" id="btn-edit-status">📝 Set status</button>
+</div>
+</div>
+
+
+  <!-- Walking area -->
+<div id="walking-area">
+  <div id="world">
+    <!-- Ground -->
+    <div class="platform ground" data-x="0" data-y="0" data-width="3000" data-height="20"></div>
+    
+    <!-- Platforms -->
+    <div class="platform" data-x="200" data-y="60" data-width="150" data-height="15"></div>
+    <div class="platform" data-x="500" data-y="100" data-width="200" data-height="15"></div>
+    <div class="platform" data-x="800" data-y="60" data-width="120" data-height="15"></div>
+    <div class="platform" data-x="1000" data-y="130" data-width="180" data-height="15"></div>
+    <div class="platform" data-x="1300" data-y="80" data-width="250" data-height="15"></div>
+    <div class="platform" data-x="1700" data-y="110" data-width="150" data-height="15"></div>
+    <div class="platform" data-x="2000" data-y="60" data-width="200" data-height="15"></div>
+    <div class="platform" data-x="2300" data-y="140" data-width="180" data-height="15"></div>
+    <div class="platform" data-x="2600" data-y="90" data-width="220" data-height="15"></div>
+    
+    <!-- Secret easter egg platform (invisible, above timer) -->
+    <div class="platform secret" data-x="1400" data-y="350" data-width="200" data-height="15"></div>
+
+    <!-- World objects -->
+<div class="world-object lamp-post" style="left: 400px; bottom: 20px;"></div>
+
+  </div>
+
+
+</div>
+
+  <!-- Socket.io -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.157.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.157.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    // ============ SOCKET CONNECTION ============
+    const socket = io();
+
+// ============ SAVE TO SERVER ============
+let saveTimeout = null;
+function saveToServer() {
+  if (!authToken) return;
+  
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(() => {
+    fetch('/api/save', {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + authToken
+      },
+      body: JSON.stringify({
+        avatarX: avatarX,
+        avatarY: avatarY,
+        materialPreference: currentMaterial,
+        auraColor: currentUser?.auraColor || '#00ffff'
+      })
+    });
+  }, 1000);
+}
+
+    // ============ USER STATE ============
+    let currentUser = null;
+    let authToken = localStorage.getItem('sequentaToken') || sessionStorage.getItem('sequentaToken');
+
+    // ============ AUTH FUNCTIONS ============
+    const authModal = document.getElementById('auth-modal');
+    const authTitle = document.getElementById('auth-title');
+    const authUsername = document.getElementById('auth-username');
+    const authPassword = document.getElementById('auth-password');
+    const authSubmit = document.getElementById('auth-submit');
+    const authError = document.getElementById('auth-error');
+    const authToggleText = document.getElementById('auth-toggle-text');
+    const authToggleLink = document.getElementById('auth-toggle-link');
+    const guestBtn = document.getElementById('guest-btn');
+    const userMenu = document.getElementById('user-menu');
+    const usernameDisplay = document.getElementById('username-display');
+    const logoutBtn = document.getElementById('logout-btn');
+
+    let isLoginMode = true;
+
+    function showError(message) {
+      authError.textContent = message;
+      authError.style.display = 'block';
+    }
+
+    function hideError() {
+      authError.style.display = 'none';
+    }
+
+    function toggleAuthMode() {
+      isLoginMode = !isLoginMode;
+      hideError();
+      if (isLoginMode) {
+        authTitle.textContent = 'Welcome';
+        authSubmit.textContent = 'Login';
+        authToggleText.textContent = "Don't have an account? ";
+        authToggleLink.textContent = 'Sign up';
+      } else {
+        authTitle.textContent = 'Create Account';
+        authSubmit.textContent = 'Sign Up';
+        authToggleText.textContent = 'Already have an account? ';
+        authToggleLink.textContent = 'Login';
+      }
+    }
+
+    authToggleLink.addEventListener('click', toggleAuthMode);
+
+    authSubmit.addEventListener('click', async () => {
+      const username = authUsername.value.trim();
+      const password = authPassword.value;
+
+      if (!username || !password) {
+        showError('Please fill in all fields');
+        return;
+      }
+
+      const endpoint = isLoginMode ? '/api/login' : '/api/signup';
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+
+        const data = await res.json();
+
+        if (data.error) {
+          showError(data.error);
+          return;
+        }
+
+        // Success
+authToken = data.token;
+const rememberMe = document.getElementById('remember-me').checked;
+if (rememberMe) {
+  localStorage.setItem('sequentaToken', authToken);
+} else {
+  sessionStorage.setItem('sequentaToken', authToken);
+}
+currentUser = data.user;
+enterApp();
+      } catch (err) {
+        showError('Connection error');
+      }
+    });
+
+    guestBtn.addEventListener('click', () => {
+  // Clear any existing session
+  localStorage.removeItem('sequentaToken');
+sessionStorage.removeItem('sequentaToken');
+  authToken = null;
+  
+  currentUser = {
+    id: 'guest-' + Math.random().toString(36).substr(2, 9),
+    username: 'Guest',
+    avatarSprite: 'default',
+    auraColor: '#00ffff'
+  };
+  enterApp();
+});
+
+    logoutBtn.addEventListener('click', async () => {
+      if (authToken) {
+        await fetch('/api/logout', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + authToken }
+        });
+      }
+      localStorage.removeItem('sequentaToken');
+sessionStorage.removeItem('sequentaToken');
+      authToken = null;
+      currentUser = null;
+      location.reload();
+    });
+
+    async function checkExistingSession() {
+      if (!authToken) return false;
+
+      try {
+        const res = await fetch('/api/me', {
+          headers: { 'Authorization': 'Bearer ' + authToken }
+        });
+        const data = await res.json();
+
+        if (data.user) {
+          currentUser = data.user;
+          return true;
+        }
+      } catch (err) {
+        console.error('Session check failed');
+      }
+
+      localStorage.removeItem('sequentaToken');
+sessionStorage.removeItem('sequentaToken');
+      return false;
+    }
+
+    function enterApp() {
+  authModal.classList.add('hidden');
+  userMenu.style.display = 'block';
+  usernameDisplay.textContent = currentUser.username;
+  
+  // Load user preferences
+  if (currentUser.avatarX) {
+    avatarX = currentUser.avatarX;
+
+// Clamp to world bounds
+    const maxX = WORLD_WIDTH - 80;
+    avatarX = Math.min(avatarX, maxX);
+    avatarX = Math.max(20, avatarX);
+
+
+  }
+  if (currentUser.avatarY) {
+    avatarY = currentUser.avatarY;
+  }
+  if (currentUser.materialPreference) {
+    currentMaterial = currentUser.materialPreference;
+    updateMaterialButtons();
+  }
+  
+  // Create my avatar
+  createMyAvatar();
+      
+      // Join socket room
+      socket.emit('join', {
+  username: currentUser.username,
+  visitorId: currentUser.id,
+  avatarSprite: currentUser.avatarSprite,
+  auraColor: currentUser.auraColor,
+  x: avatarX
+});
+    }
+
+    // ============ TIMER STATE ============
+    let totalSeconds = 25 * 60;
+    let remainingSeconds = totalSeconds;
+    let isRunning = false;
+    let timerInterval = null;
+
+    // ============ THREE.JS SETUP ============
+    const canvas = document.getElementById('timer-canvas');
+    const scene = new THREE.Scene();
+    
+    const camera = new THREE.PerspectiveCamera(50, canvas.clientWidth / canvas.clientHeight, 0.1, 1000);
+    camera.position.z = 6;
+
+    const renderer = new THREE.WebGLRenderer({ 
+      canvas: canvas, 
+      alpha: true,
+      antialias: true 
+    });
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+
+    // ============ LIGHTING ============
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
+
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight.position.set(5, 5, 5);
+    scene.add(directionalLight);
+
+    const backLight = new THREE.DirectionalLight(0x4466ff, 0.5);
+    backLight.position.set(-5, -5, -5);
+    scene.add(backLight);
+
+    // ============ MATERIALS ============
+    const materials = {
+      glass: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        metalness: 0.0,
+        roughness: 0.05,
+        transmission: 0.95,
+        thickness: 0.5,
+        envMapIntensity: 1,
+        clearcoat: 1,
+        clearcoatRoughness: 0.1,
+        transparent: true,
+        opacity: 0.8
+      }),
+
+      matte: new THREE.MeshStandardMaterial({
+        color: 0xcccccc,
+        roughness: 0.9,
+        metalness: 0.1
+      }),
+
+      metallic: new THREE.MeshStandardMaterial({
+        color: 0xaaaaff,
+        roughness: 0.2,
+        metalness: 0.9
+      }),
+
+      neon: new THREE.MeshBasicMaterial({
+        color: 0x00ffff,
+        transparent: true,
+        opacity: 0.95
+      })
+    };
+
+    // Current material - check localStorage or default to matte
+    let currentMaterial = localStorage.getItem('sequentaMaterial') || 'matte';
+
+    // ============ LOAD DIGIT MODELS ============
+    const loader = new GLTFLoader();
+    const digitModels = {};
+    const digitMeshes = [null, null, null, null, null];
+    
+    const digitPositions = [-6, -2.5, 0, 2.5, 6];
+    const digitScale = 2;
+
+    const digitFiles = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'colon'];
+    let loadedCount = 0;
+
+    function loadDigits() {
+      digitFiles.forEach(digit => {
+        const path = `./models/${digit}.glb`;
+        
+        loader.load(
+          path, 
+          (gltf) => {
+            const model = gltf.scene;
+            
+            model.traverse((child) => {
+              if (child.isMesh) {
+                child.material = materials[currentMaterial].clone();
+              }
+            });
+            
+            digitModels[digit] = model;
+            loadedCount++;
+            
+            console.log(`Loaded: ${digit} (${loadedCount}/${digitFiles.length})`);
+            
+            if (loadedCount === digitFiles.length) {
+              document.getElementById('loading').style.display = 'none';
+              updateDisplay();
+              // Set active button based on saved preference
+              updateMaterialButtons();
+            }
+          }, 
+          (progress) => {
+            console.log(`Loading ${digit}: ${(progress.loaded / progress.total * 100).toFixed(0)}%`);
+          },
+          (error) => {
+            console.error(`Error loading ${digit}:`, error);
+          }
+        );
+      });
+    }
+
+    // ============ UPDATE DISPLAY ============
+    function updateDisplay() {
+      const mins = Math.floor(remainingSeconds / 60);
+      const secs = remainingSeconds % 60;
+      
+      const timeString = [
+        Math.floor(mins / 10),
+        mins % 10,
+        'colon',
+        Math.floor(secs / 10),
+        secs % 10
+      ];
+
+      timeString.forEach((digit, index) => {
+        const digitKey = digit.toString();
+        
+        if (digitMeshes[index]) {
+          scene.remove(digitMeshes[index]);
+        }
+        
+        if (digitModels[digitKey]) {
+          const newMesh = digitModels[digitKey].clone();
+          newMesh.position.x = digitPositions[index];
+          newMesh.scale.set(digitScale, digitScale, digitScale);
+          
+          // Apply current material
+          newMesh.traverse((child) => {
+            if (child.isMesh) {
+              child.material = materials[currentMaterial].clone();
+            }
+          });
+          
+          scene.add(newMesh);
+          digitMeshes[index] = newMesh;
+        }
+      });
+    }
+
+    // ============ MATERIAL CONTROLS ============
+    function applyMaterial(materialName) {
+      currentMaterial = materialName;
+      saveToServer();
+
+
+
+      
+      // Update all displayed meshes
+      digitMeshes.forEach(mesh => {
+        if (mesh) {
+          mesh.traverse((child) => {
+            if (child.isMesh) {
+              child.material = materials[materialName].clone();
+            }
+          });
+        }
+      });
+      
+      updateMaterialButtons();
+    }
+
+    function updateMaterialButtons() {
+      document.querySelectorAll('.material-btn').forEach(btn => {
+        btn.classList.remove('active');
+        if (btn.dataset.material === currentMaterial) {
+          btn.classList.add('active');
+        }
+      });
+    }
+
+    // Material button listeners
+    document.querySelectorAll('.material-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyMaterial(btn.dataset.material);
+      });
+    });
+
+    // ============ TIMER CONTROLS ============
+    const startBtn = document.getElementById('start-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const presets = document.querySelectorAll('.preset');
+
+    startBtn.addEventListener('click', () => {
+      if (isRunning) {
+        isRunning = false;
+        clearInterval(timerInterval);
+        startBtn.textContent = 'Start';
+      } else {
+        isRunning = true;
+        startBtn.textContent = 'Pause';
+        timerInterval = setInterval(() => {
+          if (remainingSeconds > 0) {
+            remainingSeconds--;
+            updateDisplay();
+          } else {
+            isRunning = false;
+            clearInterval(timerInterval);
+            startBtn.textContent = 'Start';
+          }
+        }, 1000);
+      }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      isRunning = false;
+      clearInterval(timerInterval);
+      remainingSeconds = totalSeconds;
+      startBtn.textContent = 'Start';
+      updateDisplay();
+    });
+
+    presets.forEach(preset => {
+      preset.addEventListener('click', () => {
+        presets.forEach(p => p.classList.remove('active'));
+        preset.classList.add('active');
+        
+        const minutes = parseInt(preset.dataset.time);
+        totalSeconds = minutes * 60;
+        remainingSeconds = totalSeconds;
+        isRunning = false;
+        clearInterval(timerInterval);
+        startBtn.textContent = 'Start';
+        updateDisplay();
+      });
+    });
+
+    // ============ WALKING SYSTEM ============
+const walkingArea = document.getElementById('walking-area');
+const world = document.getElementById('world');
+const WORLD_WIDTH = 3000;
+let cameraX = 0;
+
+// ============ PLATFORMS ============
+const platforms = [];
+
+// ============ ZONES ============
+const zones = [
+  { name: 'warm', startX: 0, endX: 800 },
+  { name: 'default', startX: 800, endX: 2200 },
+  { name: 'cave', startX: 2200, endX: 3000 }
+];
+
+let currentZone = 'default';
+const backgroundVideo = document.getElementById('background-video');
+
+function updateZone() {
+  let newZone = 'default';
+  
+  for (const zone of zones) {
+    if (avatarX >= zone.startX && avatarX < zone.endX) {
+      newZone = zone.name;
+      break;
+    }
+  }
+  
+  if (newZone !== currentZone) {
+    // Swap zone class
+    backgroundVideo.classList.remove(currentZone);
+    backgroundVideo.classList.add(newZone);
+    
+    currentZone = newZone;
+  }
+}
+
+
+function initPlatforms() {
+  document.querySelectorAll('.platform').forEach(el => {
+    const x = parseFloat(el.dataset.x);
+    const y = parseFloat(el.dataset.y);
+    const width = parseFloat(el.dataset.width);
+    const height = parseFloat(el.dataset.height);
+    
+    // Position the element
+    el.style.left = x + 'px';
+    el.style.bottom = y + 'px';
+    el.style.width = width + 'px';
+    el.style.height = height + 'px';
+    
+    // Store for collision
+    platforms.push({ x, y, width, height });
+  });
+}
+    
+    let avatarX = WORLD_WIDTH / 2;
+    let avatarY = 20;
+    let velocityY = 0;
+    const walkSpeed = 5;
+    const jumpStrength = 15;
+    const gravity = 1.2;
+    const groundLevel = 20;
+    let isJumping = false;
+    const keysPressed = {};
+
+    let myAvatar = null;
+    let myAura = null;
+
+    // Load saved position
+    const savedX = localStorage.getItem('sequentaAvatarX');
+    if (savedX) {
+      avatarX = parseFloat(savedX);
+    }
+
+    function createMyAvatar() {
+  // Create aura
+  myAura = document.createElement('div');
+  myAura.className = 'aura';
+  myAura.id = 'my-aura';
+  myAura.style.setProperty('--aura-color', currentUser.auraColor || '#00ffff');
+  world.appendChild(myAura);
+
+  // Create avatar
+  myAvatar = document.createElement('div');
+  myAvatar.className = 'avatar';
+  myAvatar.id = 'my-avatar';
+  myAvatar.style.pointerEvents = 'auto';
+  myAvatar.style.cursor = 'pointer';
+  world.appendChild(myAvatar);
+  
+  // Click to open self profile
+  myAvatar.addEventListener('click', () => {
+    openProfile(currentUser.id, currentUser.username, true);
+  });
+
+  // Position
+  myAvatar.style.left = avatarX + 'px';
+  myAvatar.style.bottom = avatarY + 'px';
+  myAura.style.left = (avatarX - 18) + 'px';
+  myAura.style.bottom = (avatarY - 18) + 'px';
+  
+  updateCamera();
+}
+
+function updateCamera() {
+  const screenWidth = window.innerWidth;
+  const edgeThreshold = 200; // pixels from edge before scrolling
+  
+  // Player position on screen (relative to camera)
+  const playerScreenX = avatarX - cameraX;
+  
+  // Scroll when near edges
+  if (playerScreenX < edgeThreshold) {
+    cameraX = avatarX - edgeThreshold;
+  } else if (playerScreenX > screenWidth - edgeThreshold) {
+    cameraX = avatarX - screenWidth + edgeThreshold;
+  }
+  
+  // Clamp camera to world bounds
+  cameraX = Math.max(0, cameraX);
+  cameraX = Math.min(WORLD_WIDTH - screenWidth, cameraX);
+  
+  // Move world
+  world.style.transform = `translateX(${-cameraX}px)`;
+}
+
+    // Key listeners
+    document.addEventListener('keydown', (e) => {
+      keysPressed[e.key] = true;
+    });
+
+    document.addEventListener('keyup', (e) => {
+      keysPressed[e.key] = false;
+    });
+
+    // Walking loop
+    function updateWalking() {
+      if (!myAvatar) {
+        requestAnimationFrame(updateWalking);
+        return;
+      }
+
+      let moved = false;
+      
+      // Horizontal movement
+      if (keysPressed['ArrowLeft'] || keysPressed['a']) {
+        avatarX -= walkSpeed;
+        moved = true;
+        myAvatar.classList.add('walking', 'flipped');
+      } else if (keysPressed['ArrowRight'] || keysPressed['d']) {
+        avatarX += walkSpeed;
+        moved = true;
+        myAvatar.classList.add('walking');
+        myAvatar.classList.remove('flipped');
+      } else {
+        myAvatar.classList.remove('walking');
+      }
+      
+      // Jump
+      if ((keysPressed['ArrowUp'] || keysPressed['w'] || keysPressed[' ']) && !isJumping) {
+        velocityY = jumpStrength;
+        isJumping = true;
+      }
+      
+      // Apply gravity
+      velocityY -= gravity;
+      avatarY += velocityY;
+      
+      // Platform collision
+let onPlatform = false;
+const avatarWidth = 64;
+const avatarHeight = 64;
+
+for (const plat of platforms) {
+  // Check if avatar is above platform and falling
+  if (velocityY <= 0) {
+    const avatarBottom = avatarY;
+    const avatarLeft = avatarX;
+    const avatarRight = avatarX + avatarWidth;
+    
+    const platTop = plat.y + plat.height;
+    const platLeft = plat.x;
+    const platRight = plat.x + plat.width;
+    
+    // Horizontal overlap?
+    if (avatarRight > platLeft && avatarLeft < platRight) {
+      // Landing on platform?
+      if (avatarBottom <= platTop && avatarBottom >= plat.y) {
+        avatarY = platTop;
+        velocityY = 0;
+        isJumping = false;
+        onPlatform = true;
+        break;
+      }
+    }
+  }
+}
+
+// Ground collision (fallback)
+if (!onPlatform && avatarY <= groundLevel) {
+  avatarY = groundLevel;
+  velocityY = 0;
+  isJumping = false;
+}
+      
+      // Horizontal boundaries (world bounds, not screen)
+const maxX = WORLD_WIDTH - 80;
+const minX = 20;
+avatarX = Math.max(minX, Math.min(maxX, avatarX));
+
+// Update camera
+updateCamera();
+
+// Update zone
+updateZone();
+      
+      // Update position
+      myAvatar.style.left = avatarX + 'px';
+      myAvatar.style.bottom = avatarY + 'px';
+      myAura.style.left = (avatarX - 18) + 'px';
+      myAura.style.bottom = (avatarY - 18) + 'px';
+      
+      // Save and broadcast position
+      let wasWalking = myAvatar.dataset.wasWalking === 'true';
+let isWalking = myAvatar.classList.contains('walking');
+
+if (moved || isJumping || (wasWalking && !isWalking)) {
+  saveToServer();
+  socket.emit('move', { 
+    x: avatarX, 
+    y: avatarY,
+    flipped: myAvatar.classList.contains('flipped'),
+    walking: isWalking
+  });
+}
+
+myAvatar.dataset.wasWalking = isWalking;
+      
+      requestAnimationFrame(updateWalking);
+    }
+    
+    updateWalking();
+
+    // ============ OTHER PLAYERS ============
+    const otherPlayers = {};
+
+// ============ PROFILE WINDOW ============
+const profileWindow = document.getElementById('profile-window');
+const profileName = document.getElementById('profile-name');
+const profileClose = document.getElementById('profile-close');
+let selectedPlayerId = null;
+
+function openProfile(userId, username, isSelf = false) {
+  selectedPlayerId = userId;
+  profileName.textContent = username;
+  
+  const otherActions = document.getElementById('other-actions');
+  const selfActions = document.getElementById('self-actions');
+  const profileStatus = document.querySelector('.profile-status');
+  
+  if (isSelf) {
+    profileWindow.classList.add('self-profile');
+    otherActions.style.display = 'none';
+    selfActions.style.display = 'flex';
+    profileStatus.textContent = 'This is you';
+  } else {
+    profileWindow.classList.remove('self-profile');
+    otherActions.style.display = 'flex';
+    selfActions.style.display = 'none';
+    profileStatus.textContent = 'Studying';
+  }
+  
+  profileWindow.classList.add('open');
+}
+
+function closeProfile() {
+  profileWindow.classList.remove('open');
+  profileWindow.classList.remove('self-profile');
+  selectedPlayerId = null;
+}
+
+profileClose.addEventListener('click', closeProfile);
+
+// Close when clicking outside
+document.addEventListener('click', (e) => {
+  if (profileWindow.classList.contains('open') && 
+      !profileWindow.contains(e.target) && 
+      !e.target.closest('.other-player') &&
+      !e.target.closest('#my-avatar')) {
+    closeProfile();
+  }
+});
+
+// Profile action buttons (placeholders for now)
+document.getElementById('btn-invite').addEventListener('click', () => {
+  console.log('Invite to chat:', selectedPlayerId);
+  // TODO: implement chat invite
+});
+
+document.getElementById('btn-wave').addEventListener('click', () => {
+  console.log('Wave at:', selectedPlayerId);
+  // TODO: implement wave animation
+});
+
+document.getElementById('btn-view-profile').addEventListener('click', () => {
+  console.log('View profile:', selectedPlayerId);
+  // TODO: implement full profile view
+});
+
+// Self profile actions
+document.getElementById('btn-edit-avatar').addEventListener('click', () => {
+  console.log('Edit avatar');
+  // TODO: implement avatar customization
+});
+
+document.getElementById('btn-edit-aura').addEventListener('click', () => {
+  console.log('Edit aura color');
+  // TODO: implement aura color picker
+});
+
+document.getElementById('btn-edit-status').addEventListener('click', () => {
+  console.log('Edit status');
+  // TODO: implement status editor
+});
+
+    function createOtherPlayer(userData) {
+      // Remove if already exists (prevents duplicates)
+      if (otherPlayers[userData.id]) {
+        otherPlayers[userData.id].container.remove();
+        delete otherPlayers[userData.id];
+      }
+
+      const container = document.createElement('div');
+      container.className = 'other-player';
+      container.id = 'player-' + userData.id;
+
+      const aura = document.createElement('div');
+      aura.className = 'aura';
+      aura.style.setProperty('--aura-color', userData.auraColor || '#00ffff');
+
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar';
+
+      const label = document.createElement('div');
+      label.className = 'username-label';
+      label.textContent = userData.username || 'Guest';
+
+      container.appendChild(aura);
+      container.appendChild(avatar);
+      container.appendChild(label);
+      world.appendChild(container);
+
+      // Position
+      const x = userData.x || 100;
+      const y = userData.y || 20;
+      avatar.style.left = '32px';
+      avatar.style.bottom = '0px';
+      aura.style.left = '14px';
+      aura.style.bottom = '-18px';
+      container.style.position = 'absolute';
+      container.style.left = x + 'px';
+      container.style.bottom = y + 'px';
+
+// Click to open profile
+container.addEventListener('click', () => {
+  openProfile(userData.id, userData.username || 'Guest');
+});
+
+      otherPlayers[userData.id] = { container, avatar, aura };
+    }
+
+    function removeOtherPlayer(id) {
+      if (otherPlayers[id]) {
+        otherPlayers[id].container.remove();
+        delete otherPlayers[id];
+      }
+    }
+
+    function updateOtherPlayer(id, x, y, flipped, walking) {
+  if (otherPlayers[id]) {
+    otherPlayers[id].container.style.left = x + 'px';
+    otherPlayers[id].container.style.bottom = y + 'px';
+    
+    const avatar = otherPlayers[id].avatar;
+    if (flipped) {
+      avatar.classList.add('flipped');
+    } else {
+      avatar.classList.remove('flipped');
+    }
+    if (walking) {
+      avatar.classList.add('walking');
+    } else {
+      avatar.classList.remove('walking');
+    }
+  }
+}
+
+    // ============ SOCKET EVENTS ============
+    socket.on('users', (users) => {
+      users.forEach(user => {
+        if (user.id !== socket.id) {
+          createOtherPlayer(user);
+        }
+      });
+    });
+
+    socket.on('userJoined', (user) => {
+      createOtherPlayer(user);
+    });
+
+    socket.on('userMoved', (data) => {
+  updateOtherPlayer(data.id, data.x, data.y, data.flipped, data.walking);
+});
+
+    socket.on('userLeft', (id) => {
+      removeOtherPlayer(id);
+    });
+
+socket.on('kicked', () => {
+  alert('You logged in from another location');
+  localStorage.removeItem('sequentaToken');
+sessionStorage.removeItem('sequentaToken');
+  location.reload();
+});
+
+
+    // ============ ANIMATION LOOP ============
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+
+    // ============ RESIZE HANDLER ============
+    function handleResize() {
+      requestAnimationFrame(() => {
+        const container = document.getElementById('timer-container');
+        const width = container.offsetWidth;
+        const height = container.offsetHeight;
+        
+        canvas.width = width;
+        canvas.height = height;
+        
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height);
+      });
+    }
+
+    window.addEventListener('resize', handleResize);
+
+    // Safari fullscreen fix
+    setInterval(() => {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (canvas.width !== width || canvas.height !== height) {
+        handleResize();
+      }
+    }, 250);
+
+    // ============ INITIALIZE ============
+async function init() {
+  initPlatforms();
+  loadDigits();
+  animate();
+
+  // Request current players (to see them on login screen)
+  socket.emit('getUsers');
+
+  const hasSession = await checkExistingSession();
+  if (hasSession) {
+    enterApp();
+  }
+}
+
+init();
+  </script>
+</body>
+</html>
